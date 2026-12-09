@@ -23,8 +23,24 @@ ARISE turns habit-building into a game. Create the habits you want to build, che
 
 - **Create habits** — add the daily habits you want to track and build
 - **Daily progress tracking** — check off habits as you complete them each day
-- **Unlockable progression** — staying consistent unlocks new stages/rewards as you go
-- **Simple, lightweight interface** — runs directly in the browser, no install required
+- **365-day saga** — every marked day advances a knight's story: 12 chapters, milestone bosses, scene art, and a prologue/epilogue video. Miss 3 days in a row and it resets to Day 1
+- **Month view & stats** — calendar heatmap, perfect-day streaks, and per-habit completion
+- **Progress photos** — weekly photo journal with separate segments and a side-by-side compare
+- **Reminders & backups** — daily nudge banner, browser notifications, and JSON export/import
+- **Private by design** — everything is saved in your browser's local storage; nothing is uploaded
+
+## Try it
+
+Live: **https://tanquiet.github.io/ARISE--The-Arshne-Wrym/**
+
+### Install it as an app
+
+Arise is a Progressive Web App: once installed it opens full-screen from your home screen and works offline.
+
+- **Android / Chrome / Edge:** open the link, then tap **Install app** (in the Reminders tab) or the browser's *Install* / *Add to Home screen* option.
+- **iPhone / iPad:** open the link in **Safari**, tap **Share**, then **Add to Home Screen**.
+
+Your data is stored on the device (IndexedDB), so use **Export backup** before switching phones or clearing browser data.
 
 ## Getting Started
 
@@ -34,10 +50,10 @@ This is a single-file browser app — no build step or dependencies required.
    ```bash
    git clone https://github.com/tanquiet/ARISE--The-Arshne-Wrym.git
    ```
-2. Open the HTML file in your browser:
+2. Serve the folder (needed for offline mode / install; double-clicking `index.html` also works, just without those):
    ```bash
    cd ARISE--The-Arshne-Wrym
-   open "arise (8).html"   # or just double-click the file
+   npx serve .        # or: python -m http.server
    ```
 3. Start creating habits and check in daily to track your progress.
 
@@ -45,17 +61,25 @@ This is a single-file browser app — no build step or dependencies required.
 
 ```
 ARISE--The-Arshne-Wrym/
-├── assets/           # images and other static assets
-├── arise (8).html    # main app file
+├── index.html             # the app (HTML, CSS, JS)
+├── manifest.webmanifest   # app name, icons, colours for installing
+├── sw.js                  # service worker — offline support & caching
+├── assets/
+│   ├── icons/             # app icons (PNG + SVG, incl. maskable & Apple)
+│   ├── scenes/            # chapter scene art (chNN-N.jpg, epilogue-N.jpg)
+│   └── video/             # prologue & epilogue videos
 └── README.md
 ```
 
 ## Roadmap
 
-- [ ] Persistent storage for habits and progress across sessions
+- [x] Persistent storage for habits and progress across sessions
+- [x] Streak stats and history view
+- [x] Mobile-friendly polish
+- [ ] Scene art for Chapter 9
 - [ ] More unlockable stages/rewards
-- [ ] Streak stats and history view
-- [ ] Mobile-friendly polish
+- [x] Move scene images/videos out of `index.html` into `assets/` for faster loading
+- [x] Installable app with offline support
 
 ## 👨‍💻 Author
 
