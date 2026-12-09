@@ -208,6 +208,11 @@
   .banner button{
     background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;line-height:1;
   }
+  .backup-banner{flex-wrap:wrap;background:linear-gradient(90deg,#2A2A22,#33261F);border-color:var(--gold);line-height:1.5;}
+  .backup-banner > span{flex:1 1 260px;}
+  .backup-banner-actions{display:flex;gap:8px;flex-shrink:0;}
+  .banner .backup-banner-actions .btn{background:linear-gradient(90deg,var(--coral),var(--gold));color:var(--bg-night);font-weight:700;font-size:12.5px;padding:8px 12px;border-radius:10px;line-height:1.2;}
+  .banner .backup-banner-actions .btn-ghost{background:var(--bg-card);font-size:12.5px;padding:8px 12px;color:var(--cream);border:1px solid var(--line);border-radius:10px;line-height:1.2;}
 
   /* ---------- habit grid ---------- */
   .grid-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;}
@@ -973,6 +978,14 @@
     <button id="bannerClose" aria-label="Dismiss">✕</button>
   </div>
 
+  <div id="backupBanner" class="banner backup-banner" style="display:none;">
+    <span id="backupBannerText"></span>
+    <div class="backup-banner-actions">
+      <button class="btn" id="backupNowBtn" type="button">Back up now</button>
+      <button class="btn-ghost" id="backupLaterBtn" type="button">Later</button>
+    </div>
+  </div>
+
   <nav class="tabs">
     <button class="tab-btn active" data-tab="week">This week</button>
     <button class="tab-btn" data-tab="month">Month</button>
@@ -1137,7 +1150,8 @@
 
       <div class="data-card">
         <h3>Your data</h3>
-        <p class="sub">Everything in Arise — habits, ticks, segments, and photos — lives only in this browser. Export a backup now and then, or move your data to another device.</p>
+        <p class="sub">Everything in Arise — habits, ticks, segments, and photos — lives only on this device. Export a backup about once a month (Arise will remind you) and keep it somewhere else, like Drive, iCloud or email.</p>
+        <p class="sub" id="lastBackupLabel" style="font-family:'IBM Plex Mono',monospace;font-size:11px;margin-top:-6px;"></p>
         <div class="btn-row">
           <button class="btn-ghost" id="exportDataBtn" type="button">Export backup</button>
           <label class="btn-ghost" for="importDataInput" style="cursor:pointer;">Import backup</label>
@@ -2722,19 +2736,83 @@ someone else would be called to carry it.</p>
         habits: h, ticks: t, reminder: r, segments: seg, activeSegmentId: activeSeg,
         photos
       };
+      const fileName = `arise-backup-${toKey(today)}.json`;
       const blob = new Blob([JSON.stringify(payload)], {type:'application/json'});
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `arise-backup-${toKey(today)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(()=>URL.revokeObjectURL(url), 2000);
-      showToast('Backup downloaded', 'good');
+
+      // On phones, hand the file to the share sheet (Save to Files, Drive,
+      // email…). Downloads inside an installed iPhone app are unreliable.
+      const isTouch = window.matchMedia && window.matchMedia('(hover:none)').matches;
+      let saved = false;
+      if(isTouch && navigator.canShare && typeof File === 'function'){
+        const file = new File([blob], fileName, {type:'application/json'});
+        if(navigator.canShare({files:[file]})){
+          try{
+            await navigator.share({files:[file], title:'Arise backup'});
+            saved = true;
+          }catch(err){
+            if(err && err.name === 'AbortError') return; // user closed the share sheet
+            // otherwise (e.g. share not allowed here) fall through to a download
+          }
+        }
+      }
+      if(!saved){
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(()=>URL.revokeObjectURL(url), 2000);
+      }
+      await safeSet('lastBackupAt', String(Date.now()));
+      document.getElementById('backupBanner').style.display = 'none';
+      renderLastBackupLabel();
+      showToast(saved ? 'Backup saved' : 'Backup downloaded — keep it somewhere off this device', 'good');
     }catch(e){
       showToast("Couldn't export your data — please try again.");
     }
+  }
+
+  // ---------- monthly backup reminder ----------
+  // Data lives only on this device, so nudge for a backup every 30 days.
+  // "Later" snoozes for a week.
+  const BACKUP_EVERY_DAYS = 30;
+  const BACKUP_SNOOZE_DAYS = 7;
+  async function renderLastBackupLabel(){
+    const el = document.getElementById('lastBackupLabel');
+    if(!el) return;
+    const last = parseInt(await safeGet('lastBackupAt'), 10) || 0;
+    el.textContent = last ? `Last backup: ${fmtLong(new Date(last))}` : 'No backup yet';
+  }
+  async function checkBackupReminder(){
+    renderLastBackupLabel();
+    if(!habits.length) return;
+    const now = Date.now();
+    let firstOpened = parseInt(await safeGet('firstOpenedAt'), 10) || 0;
+    if(!firstOpened){ firstOpened = now; await safeSet('firstOpenedAt', String(now)); }
+    const last = parseInt(await safeGet('lastBackupAt'), 10) || 0;
+    const snoozeUntil = parseInt(await safeGet('backupSnoozeUntil'), 10) || 0;
+    if(now < snoozeUntil) return;
+    let since = last;
+    if(!since){
+      // never backed up: count from the earliest of first open / first habit mark
+      const firstMark = getFirstMarkDate();
+      since = firstMark ? Math.min(firstOpened, firstMark.getTime()) : firstOpened;
+    }
+    const days = Math.floor((now - since) / MS_DAY);
+    if(days < BACKUP_EVERY_DAYS) return;
+    document.getElementById('backupBannerText').textContent = last
+      ? `It's been ${days} days since your last backup. Save one so your streaks and photos are safe if anything happens to this phone.`
+      : `You've been rising for ${days} days — save a backup so your streaks and photos are safe if anything happens to this phone.`;
+    document.getElementById('backupBanner').style.display = 'flex';
+  }
+  function initBackupBanner(){
+    document.getElementById('backupNowBtn').addEventListener('click', exportData);
+    document.getElementById('backupLaterBtn').addEventListener('click', async ()=>{
+      document.getElementById('backupBanner').style.display = 'none';
+      await safeSet('backupSnoozeUntil', String(Date.now() + BACKUP_SNOOZE_DAYS * MS_DAY));
+    });
   }
 
   async function onImportDataChosen(e){
@@ -3530,6 +3608,9 @@ someone else would be called to carry it.</p>
     });
 
     await maybeShowWelcome();
+
+    initBackupBanner();
+    checkBackupReminder();
 
     document.getElementById('exportDataBtn').addEventListener('click', exportData);
     document.getElementById('importDataInput').addEventListener('change', onImportDataChosen);
